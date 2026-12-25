@@ -2,13 +2,12 @@ import * as ed25519 from '@noble/ed25519';
 import type { LicenseCheckResult, LicensePayload } from '../engine/types';
 
 /**
- * PLACEHOLDER 32-byte raw Ed25519 public key (base64url encoded).
- * No private key is committed or stored anywhere in this repository.
- * Before publishing to the Chrome Web Store, replace this constant with the
- * public key printed by `node worker/scripts/generate-keys.mjs`.
+ * Production 32-byte raw Ed25519 public key (base64url encoded).
+ * Corresponds to hex: c3bdfa8c4a0aa208dbc8d2ca13c44b9d2f5c4c8debab916da2ac9426e85fb7ca
+ * The matching private key lives ONLY in Cloudflare Worker secret ED25519_PRIVATE_KEY.
  */
 export const PERPAUDIT_ED25519_PUBLIC_KEY_B64URL =
-  'EwLM2FPhsc7d2Q7iIkwYz1Hj0J8WyiIISrlHB2ktrus';
+  'w736jEoKogjbyNLKE8RLnS9cTI3rq5FtoqyUJuhft8o';
 
 const VALID_CHAIN_IDS = new Set([8453, 42161, 137]);
 const TX_HASH_RE = /^0x[0-9a-f]{64}$/i;
