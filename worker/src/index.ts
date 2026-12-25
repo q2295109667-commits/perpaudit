@@ -14,9 +14,29 @@ export const OFFICIAL_USDC: Record<SupportedChainId, string> = {
 };
 
 export const DEFAULT_RPC_URLS: Record<SupportedChainId, string> = {
-  8453: "https://mainnet.base.org",
-  42161: "https://arb1.arbitrum.io/rpc",
+  8453: "https://base-rpc.publicnode.com",
+  42161: "https://arbitrum-one-rpc.publicnode.com",
   137: "https://polygon-bor-rpc.publicnode.com",
+};
+
+export const FALLBACK_RPC_URLS: Record<SupportedChainId, readonly string[]> = {
+  8453: [
+    "https://base-rpc.publicnode.com",
+    "https://1rpc.io/base",
+    "https://base.drpc.org",
+    "https://mainnet.base.org",
+  ],
+  42161: [
+    "https://arbitrum-one-rpc.publicnode.com",
+    "https://1rpc.io/arb",
+    "https://arbitrum.drpc.org",
+    "https://arb1.arbitrum.io/rpc",
+  ],
+  137: [
+    "https://polygon-bor-rpc.publicnode.com",
+    "https://1rpc.io/matic",
+    "https://polygon.drpc.org",
+  ],
 };
 
 // ERC-20 Transfer(address,address,uint256)
@@ -111,6 +131,17 @@ export function getRpcUrl(env: Env, chainId: SupportedChainId): string {
   if (chainId === 8453) return env.BASE_RPC_URL?.trim() || DEFAULT_RPC_URLS[8453];
   if (chainId === 42161) return env.ARBITRUM_RPC_URL?.trim() || DEFAULT_RPC_URLS[42161];
   return env.POLYGON_RPC_URL?.trim() || DEFAULT_RPC_URLS[137];
+}
+
+export function getRpcUrls(env: Env, chainId: SupportedChainId): string[] {
+  const custom =
+    chainId === 8453
+      ? env.BASE_RPC_URL?.trim()
+      : chainId === 42161
+        ? env.ARBITRUM_RPC_URL?.trim()
+        : env.POLYGON_RPC_URL?.trim();
+  const candidates = custom ? [custom, ...FALLBACK_RPC_URLS[chainId]] : [...FALLBACK_RPC_URLS[chainId]];
+  return Array.from(new Set(candidates.filter(Boolean)));
 }
 
 export function base64UrlEncode(bytes: Uint8Array): string {
@@ -279,6 +310,23 @@ async function rpcCall<T>(
   }
 
   return data.result as T;
+}
+
+async function rpcCallWithFallback<T>(
+  rpcUrls: string[],
+  method: string,
+  params: unknown[],
+  fetchImpl: typeof fetch,
+): Promise<T> {
+  let lastError: Error | null = null;
+  for (const url of rpcUrls) {
+    try {
+      return await rpcCall<T>(url, method, params, fetchImpl);
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+  throw lastError || new Error(`All RPC endpoints failed on ${method}`);
 }
 
 function inspectUsdcTransferLogs(
@@ -462,15 +510,15 @@ export async function handleClaimRequest(
     );
   }
 
-  // Step 3: Fetch receipt & latest block from chain RPC; verify status & chain-specific confirmations.
+  // Step 3: Fetch receipt & latest block from chain RPC (with automatic fallback on 429/errors).
   const requiredConfirmations = MIN_CONFIRMATIONS[chainId];
-  const rpcUrl = getRpcUrl(env, chainId);
+  const rpcUrls = getRpcUrls(env, chainId);
   let receipt: RpcReceipt | null;
   let latestBlockHex: string | null;
   try {
     [receipt, latestBlockHex] = await Promise.all([
-      rpcCall<RpcReceipt | null>(rpcUrl, "eth_getTransactionReceipt", [txHashLower], fetchImpl),
-      rpcCall<string | null>(rpcUrl, "eth_blockNumber", [], fetchImpl),
+      rpcCallWithFallback<RpcReceipt | null>(rpcUrls, "eth_getTransactionReceipt", [txHashLower], fetchImpl),
+      rpcCallWithFallback<string | null>(rpcUrls, "eth_blockNumber", [], fetchImpl),
     ]);
   } catch (err) {
     return jsonResponse(

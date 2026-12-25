@@ -582,4 +582,35 @@ describe("PerpAudit Cloudflare Worker", () => {
     );
     expect(shortDataRes.status).toBe(400);
   });
+
+  it("13. falls back to secondary RPC when primary returns HTTP 429", async () => {
+    const { privHex, pubBytes } = await generateTestEd25519Keypair();
+    const env = makeEnv(privHex);
+    const buyer = addressFromPrivateKey(BUYER_PRIV_KEY);
+    const sig = await personalSign(buildClaimMessage(8453, SAMPLE_TX_HASH), BUYER_PRIV_KEY);
+    const baseMock = createMockFetch({ tokenAddress: OFFICIAL_USDC[8453], from: buyer });
+    const seenUrls: string[] = [];
+
+    const flakyFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url.includes("base-rpc.publicnode.com")) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      return baseMock(input, init);
+    }) as typeof fetch;
+
+    const res = await handleClaimRequest(
+      makeClaimRequest({ chainId: 8453, txHash: SAMPLE_TX_HASH, signature: sig }),
+      env,
+      flakyFetch,
+    );
+    expect(res.status).toBe(200);
+    expect(seenUrls.some((u) => u.includes("base-rpc.publicnode.com"))).toBe(true);
+    expect(seenUrls.some((u) => u.includes("1rpc.io/base"))).toBe(true);
+    const data = (await res.json()) as { ok: boolean; licenseKey: string };
+    expect(data.ok).toBe(true);
+    const { valid } = await verifyIssuedLicense(data.licenseKey, pubBytes);
+    expect(valid).toBe(true);
+  });
 });
