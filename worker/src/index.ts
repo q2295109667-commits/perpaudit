@@ -16,7 +16,7 @@ export const OFFICIAL_USDC: Record<SupportedChainId, string> = {
 export const DEFAULT_RPC_URLS: Record<SupportedChainId, string> = {
   8453: "https://mainnet.base.org",
   42161: "https://arb1.arbitrum.io/rpc",
-  137: "https://polygon-rpc.com",
+  137: "https://polygon-bor-rpc.publicnode.com",
 };
 
 // ERC-20 Transfer(address,address,uint256)

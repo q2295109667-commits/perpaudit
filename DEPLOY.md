@@ -67,7 +67,7 @@ curl https://perpaudit-license.<your-subdomain>.workers.dev/api/health
 
 Expected response: `{"ok":true,"service":"perpaudit-license-worker","chains":[8453,42161,137]}`.
 
-> **Optional RPC Overrides:** By default, the Worker uses public RPCs (`https://mainnet.base.org`, `https://arb1.arbitrum.io/rpc`, `https://polygon-rpc.com`). For higher reliability under traffic, optionally set `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, or `POLYGON_RPC_URL` via `npx wrangler secret put`.
+> **Optional RPC Overrides:** By default, the Worker uses public RPCs (`https://mainnet.base.org`, `https://arb1.arbitrum.io/rpc`, `https://polygon-bor-rpc.publicnode.com`). For higher reliability under traffic, optionally set `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, or `POLYGON_RPC_URL` via `npx wrangler secret put`.
 
 ---
 

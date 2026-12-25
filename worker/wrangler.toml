@@ -17,7 +17,7 @@ id = "REPLACE_WITH_KV_NAMESPACE_ID"
 #   ALLOWED_ORIGIN = "https://YOUR_GITHUB_USER.github.io"
 #   BASE_RPC_URL = "https://mainnet.base.org"
 #   ARBITRUM_RPC_URL = "https://arb1.arbitrum.io/rpc"
-#   POLYGON_RPC_URL = "https://polygon-rpc.com"
+#   POLYGON_RPC_URL = "https://polygon-bor-rpc.publicnode.com"
 
 [vars]
 ALLOWED_ORIGIN = "https://q2295109667-commits.github.io"
