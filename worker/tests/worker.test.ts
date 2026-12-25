@@ -92,18 +92,22 @@ interface MockRpcOptions {
   to?: string;
   amount?: bigint;
   receiptNull?: boolean;
+  removed?: boolean;
+  dataOverride?: string;
 }
 
 function createMockFetch(opts: MockRpcOptions = {}): typeof fetch {
   const {
     status = "0x1",
     txBlock = 100n,
-    latestBlock = 101n, // 2 confirmations (101 - 100 + 1 = 2)
+    latestBlock = 115n, // 16 confirmations (115 - 100 + 1 = 16)
     from = addressFromPrivateKey(BUYER_PRIV_KEY),
     tokenAddress = OFFICIAL_USDC[8453],
     to = MERCHANT_WALLET,
     amount = MIN_PAYMENT_AMOUNT,
     receiptNull = false,
+    removed = false,
+    dataOverride,
   } = opts;
 
   return (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -133,12 +137,13 @@ function createMockFetch(opts: MockRpcOptions = {}): typeof fetch {
             logs: [
               {
                 address: tokenAddress,
+                removed,
                 topics: [
                   TRANSFER_TOPIC,
                   padAddressTopic(from),
                   padAddressTopic(to),
                 ],
-                data: encodeUint256Data(amount),
+                data: dataOverride ?? encodeUint256Data(amount),
               },
             ],
           };
@@ -318,7 +323,7 @@ describe("PerpAudit Cloudflare Worker", () => {
     expect(data.error).toMatch(/Insufficient USDC/i);
   });
 
-  it("4. rejects unconfirmed tx (confirmations < 2) and reverted tx (status 0x0) (400)", async () => {
+  it("4. rejects unconfirmed tx (confirmations < 3 on Base) and reverted tx (status 0x0) (400)", async () => {
     const { privHex } = await generateTestEd25519Keypair();
     const env = makeEnv(privHex);
     const sig = await personalSign(buildClaimMessage(8453, SAMPLE_TX_HASH), BUYER_PRIV_KEY);
@@ -326,12 +331,12 @@ describe("PerpAudit Cloudflare Worker", () => {
     const unconfirmedRes = await handleClaimRequest(
       makeClaimRequest({ chainId: 8453, txHash: SAMPLE_TX_HASH, signature: sig }),
       env,
-      createMockFetch({ txBlock: 100n, latestBlock: 100n }), // 1 confirmation
+      createMockFetch({ txBlock: 100n, latestBlock: 101n }), // 2 confirmations (< 3)
     );
     expect(unconfirmedRes.status).toBe(400);
     const unconfirmedJson = (await unconfirmedRes.json()) as { ok: boolean; error: string };
     expect(unconfirmedJson.ok).toBe(false);
-    expect(unconfirmedJson.error).toMatch(/Insufficient confirmations/i);
+    expect(unconfirmedJson.error).toMatch(/Insufficient confirmations \(2\/3\)/i);
 
     const revertedRes = await handleClaimRequest(
       makeClaimRequest({ chainId: 8453, txHash: SAMPLE_TX_HASH, signature: sig }),
@@ -508,4 +513,73 @@ describe("PerpAudit Cloudflare Worker", () => {
       expect(payload.wallet).toBe(buyer);
     },
   );
+
+  it("11. enforces Polygon 16-block confirmation threshold (10 rejected, 16 accepted)", async () => {
+    const { privHex, pubBytes } = await generateTestEd25519Keypair();
+    const env = makeEnv(privHex);
+    const buyer = addressFromPrivateKey(BUYER_PRIV_KEY);
+    const sig = await personalSign(buildClaimMessage(137, SAMPLE_TX_HASH), BUYER_PRIV_KEY);
+
+    const lowRes = await handleClaimRequest(
+      makeClaimRequest({ chainId: 137, txHash: SAMPLE_TX_HASH, signature: sig }),
+      env,
+      createMockFetch({
+        tokenAddress: OFFICIAL_USDC[137],
+        from: buyer,
+        txBlock: 100n,
+        latestBlock: 109n, // 10 confirmations (< 16)
+      }),
+    );
+    expect(lowRes.status).toBe(400);
+    const lowJson = (await lowRes.json()) as { ok: boolean; error: string };
+    expect(lowJson.ok).toBe(false);
+    expect(lowJson.error).toMatch(/Insufficient confirmations \(10\/16\)/i);
+
+    const okRes = await handleClaimRequest(
+      makeClaimRequest({ chainId: 137, txHash: SAMPLE_TX_HASH, signature: sig }),
+      env,
+      createMockFetch({
+        tokenAddress: OFFICIAL_USDC[137],
+        from: buyer,
+        txBlock: 100n,
+        latestBlock: 115n, // 16 confirmations (== 16)
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    const okJson = (await okRes.json()) as { ok: boolean; licenseKey: string };
+    expect(okJson.ok).toBe(true);
+    const { valid } = await verifyIssuedLicense(okJson.licenseKey, pubBytes);
+    expect(valid).toBe(true);
+  });
+
+  it("12. skips reorged logs (removed: true) and rejects malformed log.data length !== 66", async () => {
+    const { privHex } = await generateTestEd25519Keypair();
+    const env = makeEnv(privHex);
+    const buyer = addressFromPrivateKey(BUYER_PRIV_KEY);
+    const sig = await personalSign(buildClaimMessage(8453, SAMPLE_TX_HASH), BUYER_PRIV_KEY);
+
+    const removedRes = await handleClaimRequest(
+      makeClaimRequest({ chainId: 8453, txHash: SAMPLE_TX_HASH, signature: sig }),
+      env,
+      createMockFetch({
+        tokenAddress: OFFICIAL_USDC[8453],
+        from: buyer,
+        removed: true,
+      }),
+    );
+    expect(removedRes.status).toBe(400);
+    const removedJson = (await removedRes.json()) as { ok: boolean; error: string };
+    expect(removedJson.error).toMatch(/No official Circle native USDC Transfer/i);
+
+    const shortDataRes = await handleClaimRequest(
+      makeClaimRequest({ chainId: 8453, txHash: SAMPLE_TX_HASH, signature: sig }),
+      env,
+      createMockFetch({
+        tokenAddress: OFFICIAL_USDC[8453],
+        from: buyer,
+        dataOverride: "0x121eac0", // not 66 chars (32-byte ABI uint256)
+      }),
+    );
+    expect(shortDataRes.status).toBe(400);
+  });
 });

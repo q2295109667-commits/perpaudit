@@ -26,8 +26,12 @@ export const TRANSFER_TOPIC =
 // 19.00 USDC (6 decimals)
 export const MIN_PAYMENT_AMOUNT = 19000000n;
 
-// Minimum block confirmations required (inclusive: latest - txBlock + 1 >= 2)
-export const MIN_CONFIRMATIONS = 2n;
+// Minimum block confirmations required per chain (inclusive: latest - txBlock + 1 >= threshold)
+export const MIN_CONFIRMATIONS: Record<SupportedChainId, bigint> = {
+  8453: 3n,  // Base
+  42161: 3n, // Arbitrum One
+  137: 16n,  // Polygon PoS
+};
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -74,6 +78,7 @@ interface RpcLog {
   address?: string;
   topics?: string[];
   data?: string;
+  removed?: boolean;
 }
 
 interface RpcReceipt {
@@ -289,7 +294,7 @@ function inspectUsdcTransferLogs(
   }
 
   for (const log of logs) {
-    if (!log || typeof log.address !== "string") continue;
+    if (!log || log.removed === true || typeof log.address !== "string") continue;
     if (log.address.toLowerCase() !== officialUsdcLower) continue;
     if (!Array.isArray(log.topics) || log.topics.length < 3) continue;
     if (typeof log.topics[0] !== "string" || log.topics[0].toLowerCase() !== TRANSFER_TOPIC) {
@@ -304,7 +309,13 @@ function inspectUsdcTransferLogs(
     const decodedTo = "0x" + toTopic.slice(-40).toLowerCase();
     if (decodedTo !== merchantWalletLower) continue;
 
-    if (typeof log.data !== "string" || !HEX_DATA_REGEX.test(log.data)) continue;
+    if (
+      typeof log.data !== "string" ||
+      log.data.length !== 66 ||
+      !HEX_DATA_REGEX.test(log.data)
+    ) {
+      continue;
+    }
 
     let amount: bigint;
     try {
@@ -451,7 +462,8 @@ export async function handleClaimRequest(
     );
   }
 
-  // Step 3: Fetch receipt & latest block from chain RPC; verify status & confirmations >= 2.
+  // Step 3: Fetch receipt & latest block from chain RPC; verify status & chain-specific confirmations.
+  const requiredConfirmations = MIN_CONFIRMATIONS[chainId];
   const rpcUrl = getRpcUrl(env, chainId);
   let receipt: RpcReceipt | null;
   let latestBlockHex: string | null;
@@ -503,11 +515,11 @@ export async function handleClaimRequest(
   const txBlock = BigInt(receipt.blockNumber);
   const latestBlock = BigInt(latestBlockHex);
   const confirmations = latestBlock - txBlock + 1n;
-  if (confirmations < MIN_CONFIRMATIONS) {
+  if (confirmations < requiredConfirmations) {
     return jsonResponse(
       {
         ok: false,
-        error: `Insufficient confirmations (${confirmations < 0n ? 0 : confirmations.toString()}/${MIN_CONFIRMATIONS.toString()}). Please wait a few seconds and retry.`,
+        error: `Insufficient confirmations (${confirmations < 0n ? 0 : confirmations.toString()}/${requiredConfirmations.toString()}) on chain ${chainId}. Please wait a few seconds and retry.`,
       },
       400,
       env,

@@ -148,19 +148,24 @@ export const WalkForwardSection: React.FC<WalkForwardSectionProps> = ({
             ))}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
-            <span>
-              Funding drag:{' '}
-              <span className="font-mono text-slate-200 tabular-nums">
-                {formatUsd(stress.fundingDragUsd, { signed: true })}
+          <div className="mt-3 border-t border-slate-800 pt-2.5 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Funding drag:{' '}
+                <span className="font-mono text-slate-200 tabular-nums">
+                  {formatUsd(stress.fundingDragUsd, { signed: true })}
+                </span>
               </span>
-            </span>
-            <span>
-              PnL after funding:{' '}
-              <span className={`font-mono tabular-nums ${pnlTone(stress.adjustedFundingPnlUsd)}`}>
-                {formatUsd(stress.adjustedFundingPnlUsd, { signed: true })}
+              <span>
+                PnL after funding:{' '}
+                <span className={`font-mono tabular-nums ${pnlTone(stress.adjustedFundingPnlUsd)}`}>
+                  {formatUsd(stress.adjustedFundingPnlUsd, { signed: true })}
+                </span>
               </span>
-            </span>
+            </div>
+            <p className="mt-1 text-[10px] text-slate-500">
+              Only add if your CSV&apos;s realized PnL excludes funding fees.
+            </p>
           </div>
         </div>
       </div>

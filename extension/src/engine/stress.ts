@@ -110,7 +110,8 @@ export function computeStress(
     breakevenExtraBps = baseTotals.totalPnl > 0 ? baseTotals.totalPnl / costPerBps : 0;
   }
 
-  // Funding drag aggregation (negative values = paid funding cost; positive = funding rebate)
+  // Funding drag aggregation (negative values = paid funding cost; positive = funding rebate).
+  // Only add when the CSV's realized PnL excludes funding fees.
   let fundingDragUsd = 0;
   for (const t of trades) {
     fundingDragUsd += t.fundingUsd ?? 0;

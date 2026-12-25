@@ -622,6 +622,9 @@
         <button type="button" class="btn btn-primary" id="payBtn" disabled>Pay 19 USDC</button>
         <span class="hint" style="margin:0;">Direct ERC-20 <code>transfer()</code> to merchant wallet. No token approval required.</span>
       </div>
+      <p class="hint" style="margin-top:10px;margin-bottom:0;color:#fde68a;">
+        Use an EOA browser wallet (MetaMask / OKX Wallet / Rabby). Do NOT send directly from an exchange withdrawal or smart-contract wallet.
+      </p>
 
       <div id="payStatus" class="status-box" role="status" aria-live="polite"></div>
     </section>
@@ -714,7 +717,12 @@
     const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
     const PRICE_USDC_UNITS = 19000000n; // 19.00 USDC (6 decimals)
     const PRICE_USDC_HEX = "0x121eac0"; // 19000000 in hex
-    const MIN_CONFIRMATIONS = 2n;
+    const MIN_CONFIRMATIONS_BY_CHAIN = {
+      8453: 3n,  // Base
+      42161: 3n, // Arbitrum One
+      137: 16n,  // Polygon PoS
+    };
+    const getRequiredConfirmations = (chainId) => MIN_CONFIRMATIONS_BY_CHAIN[chainId] ?? 3n;
     const TX_HASH_REGEX = /^0x[0-9a-fA-F]{64}$/;
     const ADDRESS_REGEX = /^0x[0-9a-fA-F]{40}$/;
 
@@ -1012,6 +1020,7 @@
 
     async function pollForConfirmations(txHash, chainId) {
       const net = NETWORKS[chainId];
+      const requiredConfs = getRequiredConfirmations(chainId);
       const txUrl = `${net.explorer}/tx/${txHash}`;
       const maxAttempts = 60; // ~3 minutes @ 3s interval
 
@@ -1054,11 +1063,11 @@
           ? BigInt(latestHex) - BigInt(receipt.blockNumber) + 1n
           : 1n;
 
-        if (confs < MIN_CONFIRMATIONS) {
+        if (confs < requiredConfs) {
           setStatus(
             payStatus,
             "warn",
-            `Transaction mined (${confs.toString()} / ${MIN_CONFIRMATIONS.toString()} confirmations). Waiting for finality before claiming&hellip;<br><a href="${txUrl}" target="_blank" rel="noopener noreferrer">View receipt</a>`
+            `Transaction mined (${confs.toString()} / ${requiredConfs.toString()} confirmations on ${escapeHtml(net.name)}). Waiting for finality before claiming&hellip;<br><a href="${txUrl}" target="_blank" rel="noopener noreferrer">View receipt</a>`
           );
           continue;
         }
@@ -1074,7 +1083,7 @@
       setStatus(
         payStatus,
         "warn",
-        `Still waiting for ${MIN_CONFIRMATIONS.toString()} confirmations. Your transaction hash is saved below &mdash; wait a moment and click <strong>Sign &amp; Claim Pro Key</strong>.<br><a href="${txUrl}" target="_blank" rel="noopener noreferrer">View on explorer</a>`
+        `Still waiting for ${requiredConfs.toString()} confirmations on ${escapeHtml(net.name)}. Your transaction hash is saved below &mdash; wait a moment and click <strong>Sign &amp; Claim Pro Key</strong>.<br><a href="${txUrl}" target="_blank" rel="noopener noreferrer">View on explorer</a>`
       );
       return false;
     }
@@ -1101,6 +1110,7 @@
         await ensureChain(selectedChainId);
 
         const net = NETWORKS[selectedChainId];
+        const requiredConfs = getRequiredConfirmations(selectedChainId);
         const calldata = encodeErc20Transfer(MERCHANT_WALLET, PRICE_USDC_HEX);
 
         const txHash = await window.ethereum.request({
@@ -1115,7 +1125,16 @@
           ],
         });
 
-        const txHashLower = String(txHash).toLowerCase();
+        const txHashLower = typeof txHash === "string" ? txHash.trim().toLowerCase() : "";
+        if (!TX_HASH_REGEX.test(txHashLower)) {
+          setStatus(
+            payStatus,
+            "err",
+            `Wallet returned an invalid transaction hash (${escapeHtml(String(txHash))}). Please check your wallet activity and paste the valid 0x hash manually below.`
+          );
+          return;
+        }
+
         txHashInput.value = txHashLower;
         updateSignPreview();
 
@@ -1123,7 +1142,7 @@
         setStatus(
           payStatus,
           "",
-          `Transaction submitted: <span class="mono">${escapeHtml(txHashLower)}</span>. Waiting for ${MIN_CONFIRMATIONS.toString()} confirmations&hellip;`
+          `Transaction submitted: <span class="mono">${escapeHtml(txHashLower)}</span>. Waiting for ${requiredConfs.toString()} confirmations on ${escapeHtml(net.name)}&hellip;`
         );
 
         await pollForConfirmations(txHashLower, selectedChainId);
@@ -1217,7 +1236,9 @@
           } else if (res.status === 403) {
             friendly = "Signature mismatch (403): The wallet that signed this message does not match the transaction sender. Switch to the wallet that sent the USDC payment and try again.";
           } else if (/confirm/i.test(friendly)) {
-            friendly = `${friendly} Please wait ~10–30 seconds for at least 2 block confirmations and click again.`;
+            const reqConfs = getRequiredConfirmations(selectedChainId).toString();
+            const netName = NETWORKS[selectedChainId]?.name || `chain ${selectedChainId}`;
+            friendly = `${friendly} Please wait for at least ${reqConfs} block confirmations on ${netName} and click again.`;
           }
           setStatus(claimStatus, "err", escapeHtml(friendly));
           return;

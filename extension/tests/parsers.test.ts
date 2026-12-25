@@ -40,6 +40,19 @@ describe('Multi-exchange CSV auto-detection and normalization', () => {
     expect(res.trades[0].qtyOrNotional).toBeCloseTo(9120);
     expect(res.trades[1].side).toBe('short');
     expect(res.trades[1].feesUsd).toBeCloseTo(2.6);
+    expect(res.warnings.some((w) => /contracts/i.test(w))).toBe(true);
+  });
+
+  it('prefers explicit USDT Closed Value / Notional column in OKX CSV', () => {
+    const csv = [
+      'Instrument,PosSide,Open Time,Close Time,Open Avg Price,Close Avg Price,Size,Closed Value,Pnl,Fee',
+      'BTC-USDT-SWAP,long,2026-11-01 08:00:00,2026-11-01 12:30:00,90000,91200,10,9120.50,120.00,-7.25',
+    ].join('\n');
+
+    const res = parseTradesCsv(csv);
+    expect(res.exchange).toBe('okx');
+    expect(res.trades[0].qtyOrNotional).toBeCloseTo(9120.5);
+    expect(res.warnings.some((w) => /contracts/i.test(w))).toBe(false);
   });
 
   it('parses Binance USD-M Futures trade history CSV and skips zero-PnL open fills', () => {
