@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "version": "1.0.0",
+  "name": "PerpAudit — Futures Backtest & Risk Audit",
+  "description": "100% local-first statistical review, walk-forward overfitting check, stress test & Monte Carlo simulator. Compatible with CSV exports from OKX, Binance, Bybit, Hyperliquid & TradingView.",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PerpAudit — Futures Backtest & Risk Audit",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

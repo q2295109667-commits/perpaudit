@@ -1,0 +1,23 @@
+name = "perpaudit-license"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Create the KV namespace first with:
+#   npx wrangler kv namespace create CLAIMED_TXS
+# Then replace the id below with the returned namespace ID.
+[[kv_namespaces]]
+binding = "CLAIMED_TXS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Required secrets (set via wrangler CLI, NEVER commit to git):
+#   npx wrangler secret put MERCHANT_WALLET
+#   npx wrangler secret put ED25519_PRIVATE_KEY
+#
+# Optional overrides in [vars] or secrets:
+#   ALLOWED_ORIGIN = "https://YOUR_GITHUB_USER.github.io"
+#   BASE_RPC_URL = "https://mainnet.base.org"
+#   ARBITRUM_RPC_URL = "https://arb1.arbitrum.io/rpc"
+#   POLYGON_RPC_URL = "https://polygon-rpc.com"
+
+[vars]
+ALLOWED_ORIGIN = "*"

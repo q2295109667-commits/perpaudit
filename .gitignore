@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+extension/node_modules/
+worker/node_modules/
+
+# Build outputs
+dist/
+extension/dist/
+worker/dist/
+extension/*.zip
+
+# Cloudflare Wrangler / local env & secrets
+.wrangler/
+worker/.wrangler/
+.env
+.env.*
+.dev.vars
+worker/.dev.vars
+
+# Keys & certificates (NEVER commit private keys)
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/
+.idea/
